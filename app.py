@@ -116,7 +116,7 @@ def process_video(job_id: str, youtube_url: str, whisper_model: str):
             [
                 "ffmpeg",
                 "-i", str(video_path),
-                "-vf", f"subtitles='{srt_escaped}':force_style='FontName=Noto Sans CJK TC,FontSize=24,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,Outline=2,MarginV=30'",
+                "-vf", f"subtitles='{srt_escaped}':fontsdir=/usr/share/fonts/opentype/noto:force_style='FontName=Noto Sans CJK TC,FontSize=24,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,Outline=2,MarginV=30'",
                 "-c:a", "copy",
                 "-y",
                 str(output_path),
