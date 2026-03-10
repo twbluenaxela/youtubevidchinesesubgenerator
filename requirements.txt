@@ -1,0 +1,5 @@
+flask>=3.0
+yt-dlp>=2024.0
+openai-whisper>=20231117
+deep-translator>=1.11
+gunicorn>=21.2

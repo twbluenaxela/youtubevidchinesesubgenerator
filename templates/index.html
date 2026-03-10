@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YouTube 正體中文字幕產生器</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>YouTube 正體中文字幕產生器</h1>
+            <p class="subtitle">Paste a YouTube URL, and we'll transcribe, translate to Traditional Chinese, and burn the subtitles directly onto the video.</p>
+        </header>
+
+        <form id="submitForm">
+            <div class="form-group">
+                <label for="urlInput">YouTube URL</label>
+                <input
+                    type="url"
+                    id="urlInput"
+                    placeholder="https://www.youtube.com/watch?v=..."
+                    required
+                    autocomplete="off"
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="modelSelect">Whisper Model</label>
+                <select id="modelSelect">
+                    <option value="tiny">Tiny (fastest, least accurate)</option>
+                    <option value="base" selected>Base (recommended)</option>
+                    <option value="small">Small (better accuracy)</option>
+                    <option value="medium">Medium (high accuracy)</option>
+                    <option value="large">Large (best accuracy, slowest)</option>
+                </select>
+                <span class="hint">Larger models produce better transcription but take longer.</span>
+            </div>
+
+            <button type="submit" id="submitBtn">
+                <span class="btn-text">Generate Subtitled Video</span>
+                <span class="btn-text-loading" style="display:none;">Processing...</span>
+            </button>
+        </form>
+
+        <div id="progressSection" class="progress-section" style="display:none;">
+            <h2>Processing</h2>
+            <div class="progress-bar-container">
+                <div class="progress-bar" id="progressBar"></div>
+            </div>
+            <div class="status-steps">
+                <div class="step" data-step="downloading">
+                    <span class="step-icon">1</span>
+                    <span class="step-label">Downloading Video</span>
+                </div>
+                <div class="step" data-step="transcribing">
+                    <span class="step-icon">2</span>
+                    <span class="step-label">Transcribing Audio</span>
+                </div>
+                <div class="step" data-step="translating">
+                    <span class="step-icon">3</span>
+                    <span class="step-label">Translating to 正體中文</span>
+                </div>
+                <div class="step" data-step="burning">
+                    <span class="step-icon">4</span>
+                    <span class="step-label">Burning Subtitles</span>
+                </div>
+            </div>
+            <p id="statusText" class="status-text"></p>
+        </div>
+
+        <div id="resultSection" class="result-section" style="display:none;">
+            <h2>Your Video is Ready!</h2>
+            <div class="download-buttons">
+                <a id="downloadVideoBtn" class="btn btn-primary" href="#" download>Download Video (.mp4)</a>
+                <a id="downloadSrtBtn" class="btn btn-secondary" href="#" download>Download Subtitles (.srt)</a>
+            </div>
+            <button id="newJobBtn" class="btn btn-outline">Process Another Video</button>
+        </div>
+
+        <div id="errorSection" class="error-section" style="display:none;">
+            <h2>Something Went Wrong</h2>
+            <p id="errorText"></p>
+            <button id="retryBtn" class="btn btn-outline">Try Again</button>
+        </div>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
