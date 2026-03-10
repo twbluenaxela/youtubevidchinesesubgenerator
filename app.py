@@ -20,6 +20,81 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 jobs: dict[str, dict] = {}
 
 
+def _fetch_youtube_captions(youtube_url: str, job_dir: Path) -> list[dict] | None:
+    """Try to download existing YouTube captions and parse into segments.
+
+    Returns a list of segments [{"start": float, "end": float, "text": str}]
+    or None if no captions are available.
+    """
+    import re
+
+    sub_path = job_dir / "captions"
+    result = subprocess.run(
+        [
+            "yt-dlp",
+            "--write-sub",
+            "--write-auto-sub",
+            "--convert-subs", "srt",
+            "--skip-download",
+            "--sub-format", "best",
+            "-o", str(sub_path),
+            "--no-playlist",
+            youtube_url,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+    if result.returncode != 0:
+        return None
+
+    # Find any downloaded .srt files
+    srt_files = list(job_dir.glob("captions*.srt"))
+    if not srt_files:
+        return None
+
+    # Prefer manually uploaded subs over auto-generated ones
+    chosen = srt_files[0]
+    for f in srt_files:
+        if ".auto." not in f.name:
+            chosen = f
+            break
+
+    srt_content = chosen.read_text(encoding="utf-8", errors="replace")
+
+    # Parse SRT into segments
+    segments = []
+    blocks = re.split(r"\n\s*\n", srt_content.strip())
+    for block in blocks:
+        lines = block.strip().split("\n")
+        if len(lines) < 3:
+            continue
+        # Line 1: index, Line 2: timestamps, Line 3+: text
+        time_match = re.match(
+            r"(\d{2}:\d{2}:\d{2}[,\.]\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}[,\.]\d{3})",
+            lines[1],
+        )
+        if not time_match:
+            continue
+        start = _parse_srt_timestamp(time_match.group(1))
+        end = _parse_srt_timestamp(time_match.group(2))
+        text = " ".join(lines[2:]).strip()
+        # Skip empty or whitespace-only subtitles
+        if not text:
+            continue
+        segments.append({"start": start, "end": end, "text": text})
+
+    return segments if segments else None
+
+
+def _parse_srt_timestamp(ts: str) -> float:
+    """Parse SRT timestamp (HH:MM:SS,mmm or HH:MM:SS.mmm) to seconds."""
+    ts = ts.replace(",", ".")
+    parts = ts.split(":")
+    return int(parts[0]) * 3600 + int(parts[1]) * 60 + float(parts[2])
+
+
 def process_video(job_id: str, youtube_url: str, whisper_model: str):
     """Background task: download → transcribe → translate → burn subtitles."""
     job = jobs[job_id]
@@ -56,21 +131,31 @@ def process_video(job_id: str, youtube_url: str, whisper_model: str):
             else:
                 raise RuntimeError("Downloaded video file not found")
 
-        # --- Step 2: Transcribe with Whisper ---
+        # --- Step 2: Get captions (YouTube first, Whisper as fallback) ---
         job["status"] = "transcribing"
-        job["progress"] = f"Transcribing audio with Whisper ({whisper_model} model)..."
-        logger.info(f"[{job_id}] Transcribing with model: {whisper_model}")
+        job["progress"] = "Checking for existing YouTube captions..."
+        logger.info(f"[{job_id}] Trying YouTube captions first")
 
-        import whisper
+        segments = _fetch_youtube_captions(youtube_url, job_dir)
 
-        model = whisper.load_model(whisper_model)
-        transcription = model.transcribe(str(video_path), verbose=False)
-        segments = transcription.get("segments", [])
+        if segments:
+            logger.info(f"[{job_id}] Found YouTube captions: {len(segments)} segments")
+            job["progress"] = f"Found YouTube captions ({len(segments)} segments). Skipping Whisper!"
+        else:
+            # Fall back to Whisper transcription
+            job["progress"] = f"No captions found. Transcribing with Whisper ({whisper_model} model)..."
+            logger.info(f"[{job_id}] No YouTube captions. Falling back to Whisper ({whisper_model})")
 
-        if not segments:
-            raise RuntimeError("Whisper produced no transcription segments")
+            import whisper
 
-        logger.info(f"[{job_id}] Transcribed {len(segments)} segments")
+            model = whisper.load_model(whisper_model)
+            transcription = model.transcribe(str(video_path), verbose=False)
+            segments = transcription.get("segments", [])
+
+            if not segments:
+                raise RuntimeError("Whisper produced no transcription segments")
+
+        logger.info(f"[{job_id}] Got {len(segments)} segments")
 
         # --- Step 3: Translate to Traditional Chinese ---
         job["status"] = "translating"
