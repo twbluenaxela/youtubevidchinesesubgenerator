@@ -107,6 +107,18 @@ def process_video(job_id: str, youtube_url: str, whisper_model: str):
         job["progress"] = "Downloading video from YouTube..."
         logger.info(f"[{job_id}] Downloading: {youtube_url}")
 
+        # Fetch video title for download filenames
+        title_result = subprocess.run(
+            ["yt-dlp", "--get-title", "--no-playlist", youtube_url],
+            capture_output=True, text=True, timeout=30,
+        )
+        video_title = title_result.stdout.strip() if title_result.returncode == 0 else ""
+        # Sanitize title for use as a filename
+        safe_title = "".join(c for c in video_title if c not in r'<>:"/\|?*').strip()
+        if not safe_title:
+            safe_title = f"video_{job_id}"
+        job["video_title"] = safe_title
+
         video_path = job_dir / "video.mp4"
         result = subprocess.run(
             [
@@ -285,7 +297,8 @@ def download(job_id):
     if not output_file or not Path(output_file).exists():
         return jsonify({"error": "Output file not found"}), 404
 
-    return send_file(output_file, as_attachment=True, download_name="translated_video.mp4")
+    video_title = job.get("video_title", "translated_video")
+    return send_file(output_file, as_attachment=True, download_name=f"{video_title}_zh-TW.mp4")
 
 
 @app.route("/api/download_srt/<job_id>")
@@ -293,7 +306,9 @@ def download_srt(job_id):
     srt_path = DOWNLOAD_DIR / job_id / "subtitles.srt"
     if not srt_path.exists():
         return jsonify({"error": "SRT file not found"}), 404
-    return send_file(str(srt_path), as_attachment=True, download_name="subtitles_zh-TW.srt")
+    job = jobs.get(job_id)
+    video_title = job.get("video_title", "subtitles") if job else "subtitles"
+    return send_file(str(srt_path), as_attachment=True, download_name=f"{video_title}_zh-TW.srt")
 
 
 if __name__ == "__main__":
